@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAdminAuth } from '@/context/authContext';
 import Link from 'next/link';
@@ -12,14 +12,26 @@ import {
   Settings,
   LogOut,
   Menu,
-  X
+  X,
+  Bell,
+  ChevronDown
 } from 'lucide-react';
-
 
 const RootLayout = ({ children }: { children: React.ReactNode }) => {
   const { user, loading } = useAdminAuth();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [currentHospital, setCurrentHospital] = useState("");
+  const [showNotifications, setShowNotifications] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const adminUser = JSON.parse(localStorage.getItem("adminUser") || "{}");
+      if (adminUser.hospitalName) {
+        setCurrentHospital(adminUser.hospitalName);
+      }
+    }
+  }, []);
 
   if (loading) {
     return (
@@ -40,44 +52,95 @@ const RootLayout = ({ children }: { children: React.ReactNode }) => {
         <div className="flex h-screen overflow-hidden">
           {/* Sidebar - Mobile Toggle */}
           <div
-  className={`fixed z-40 md:relative top-0 left-0 h-full bg-[#00b4d8] w-64 shadow-lg border-r border-gray-200 p-6 flex flex-col justify-between transform ${
-    sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-  } md:translate-x-0 transition-transform duration-300 ease-in-out`}
->
-  <div>
-    <div className="flex justify-between items-center mb-10 md:hidden">
-      <h2 className="text-xl font-bold text-white"> <img src="../../public/watermarkimage.png" width={10} height={10} alt="" />Care4You</h2>
-      <button onClick={() => setSidebarOpen(false)}>
-        <X size={24} className="text-white" />
-      </button>
-    </div>
-    <h2 className="hidden md:block text-2xl font-bold text-white mb-10"> <img src="/watermarkimage.png" width={50} height={50} alt="" />Care4You</h2>
-    <nav className="space-y-2">
-      <SidebarLink href="/auth/dashboard/appointments" icon={<Home size={20} />} label="Dashboard" white />
-      {/* <SidebarLink href="/auth/dashboard/Users" icon={<Users size={20} />} label="User List" white /> */}
-      {/* <SidebarLink href="/auth/dashboard/appointments" icon={<Calendar size={20} />} label="Appointments" white /> */}
-      <SidebarLink href="/auth/dashboard/createAppointment" icon={<Users size={20} />} label="Create Appointment" white />
-      {/* <SidebarLink href="/auth/dashboard/hospitals" icon={<Users size={20} />} label="Hospitals" white /> */}
-      {/* <SidebarLink href="/auth/signupHospital" icon={<FileText size={20} />} label="Register Hospital" white /> */}
-      <SidebarLink href="/auth/dashboard/settings" icon={<Settings size={20} />} label="Settings" white />
-      <div>
-    <button
-      className="flex items-center gap-2 text-red-100 hover:text-red-200 font-medium"
-      onClick={() => {
-        localStorage.removeItem('adminUser');
-        router.push('/');
-      }
-    }
-    >
-      <LogOut size={18} />
-      Logout
-    </button>
-  </div>
-    </nav>
-    
-  </div>
+            className={`fixed z-40 md:relative top-0 left-0 h-full bg-[#00b4d8] w-64 shadow-lg border-r border-gray-200 p-6 flex flex-col justify-between transform ${
+              sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+            } md:translate-x-0 transition-transform duration-300 ease-in-out`}
+          >
+            <div>
+              <div className="flex justify-between items-center mb-10 md:hidden">
+                <h2 className="text-xl font-bold text-white"> <img src="../../public/watermarkimage.png" width={10} height={10} alt="" />Care4You</h2>
+                <button onClick={() => setSidebarOpen(false)}>
+                  <X size={24} className="text-white" />
+                </button>
+              </div>
+              <h2 className="hidden md:block text-2xl font-bold text-white mb-10"> <img src="/watermarkimage.png" width={50} height={50} alt="" />Care4You</h2>
+              
+              {/* Notifications Dropdown */}
+              <div className="mb-6 relative">
+                <button 
+                  className="flex items-center gap-2 text-white hover:bg-white/10 w-full p-2 rounded-md transition-all duration-200"
+                  onClick={() => setShowNotifications(!showNotifications)}
+                >
+                  <Bell size={18} />
+                  <span className="font-medium">Notifications</span>
+                  <ChevronDown 
+                    size={16} 
+                    className={`transition-transform duration-200 ${showNotifications ? 'rotate-180' : ''}`}
+                  />
+                </button>
+                
+                {/* Dropdown Content */}
+                {showNotifications && (
+                  <div className="mt-2 p-3 bg-white/10 rounded-lg space-y-3 animate-fadeIn">
+                    <div className="flex items-center gap-2">
+                    <input 
+                      type="checkbox" 
+                      id="alert-new-appointment" 
+                      defaultChecked
+                      className="w-4 h-4 rounded border-white/50 bg-white/10 focus:ring-0"
+                    />
+                    <label htmlFor="alert-new-appointment" className="text-white text-sm">
+                      New appointment booked
+                    </label>
+                  </div>
 
-</div>
+                    <div className="flex items-center gap-2">
+                    <input 
+                      type="checkbox" 
+                      id="alert-payment-received" 
+                      defaultChecked
+                      className="w-4 h-4 rounded border-white/50 bg-white/10 focus:ring-0"
+                    />
+                    <label htmlFor="alert-payment-received" className="text-white text-sm">
+                      Payment received
+                    </label>
+                  </div>
+
+                     <div className="flex items-center gap-2">
+                    <input 
+                      type="checkbox" 
+                      id="alert-appointments-soon" 
+                      defaultChecked
+                      className="w-4 h-4 rounded border-white/50 bg-white/10 focus:ring-0"
+                    />
+                    <label htmlFor="alert-appointments-soon" className="text-white text-sm">
+                      Appointments starting soon
+                    </label>
+                  </div>
+                  </div>
+                )}
+              </div>
+
+              <nav className="space-y-2">
+                <SidebarLink href="/auth/dashboard/appointments" icon={<Home size={20} />} label="Dashboard" white />
+                <SidebarLink href="/auth/dashboard/createAppointment" icon={<Users size={20} />} label="Create Appointment" white />
+                <SidebarLink href="/auth/dashboard/settings" icon={<Settings size={20} />} label="Settings" white />
+                <div>
+                  <button
+                    className="flex items-center gap-2 text-red-100 hover:text-red-200 font-medium"
+                    onClick={() => {
+                      localStorage.removeItem('adminUser');
+                      router.push('/');
+                    }}
+                  >
+                    <LogOut size={18} />
+                    Logout
+                  </button>
+                </div>
+              </nav>
+            </div>
+          </div>
+          
           {/* Main Content */}
           <div className="flex-1 flex flex-col">
             {/* Top Navbar */}
@@ -91,7 +154,7 @@ const RootLayout = ({ children }: { children: React.ReactNode }) => {
                   <Menu size={24} />
                 </button>
                 <h1 className="text-xl md:text-2xl font-bold text-gray-800">
-                  Welcome, {user?.role?.toUpperCase()}
+                  Welcome, <span className="text-red-400">{currentHospital}</span> Admin
                 </h1>
               </div>
               <span className="text-sm text-gray-500">{user?.phone}</span>
@@ -119,8 +182,6 @@ const RootLayout = ({ children }: { children: React.ReactNode }) => {
   );
 };
 
-export default RootLayout;
-
 const SidebarLink = ({
   href,
   icon,
@@ -143,3 +204,4 @@ const SidebarLink = ({
   </Link>
 );
 
+export default RootLayout;

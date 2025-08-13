@@ -1,4 +1,5 @@
-import { db, storage } from '@/config/firebaseConfig';
+import { db } from '@/config/firebaseConfig';
+import { Hospital } from '@/types/hospital';
 import {
   collection,
   addDoc,
@@ -6,56 +7,61 @@ import {
   getDoc,
   updateDoc,
   deleteDoc,
-  doc
+  doc,
+  DocumentData
 } from 'firebase/firestore';
-import {
-  ref,
-  uploadBytes,
-  getDownloadURL
-} from 'firebase/storage';
 
-export const fetchHospitals = async () => {
-  const snapshot = await getDocs(collection(db, 'hospitals'));
-  return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-};
-
-export const createHospital = async (hospital: any, imageFile?: File) => {
-  let photoURL = '';
-  if (imageFile) {
-    const imageRef = ref(storage, `hospitals/${Date.now()}_${imageFile.name}`);
-    await uploadBytes(imageRef, imageFile);
-    photoURL = await getDownloadURL(imageRef);
-  }
-  const newHospital = { ...hospital, photo: photoURL };
-  const docRef = await addDoc(collection(db, 'hospitals'), newHospital);
-  return docRef.id;
-};
-
-export const fetchHospitalById = async (id: string) => {
-  const docRef = doc(db, 'hospitals', id);
-  const hospitalSnap = await getDoc(docRef);
-  if (hospitalSnap.exists()) {
-    return { id: hospitalSnap.id, ...hospitalSnap.data() };
-  } else {
-    throw new Error('Hospital not found');
+export const fetchHospitals = async (): Promise<Hospital[]> => {
+  try {
+    const snapshot = await getDocs(collection(db, 'hospitals'));
+    return snapshot.docs.map(doc => ({
+      id: doc.id,
+      name: doc.data().name || '',
+      address: doc.data().address || '',
+      description: doc.data().description || '',
+      photoBase64: doc.data().photoBase64 || null,
+      services: doc.data().services || [],
+      email: doc.data().email || null,
+      website: doc.data().website || null,
+      hours: doc.data().hours || '24/7',
+      status: doc.data().status || 'active',
+      phone: doc.data().phone || '',
+      createdAt: doc.data().createdAt || new Date().toISOString(),
+      adminId: doc.data().adminId || ''
+    }));
+  } catch (error) {
+    console.error('Error fetching hospitals:', error);
+    throw new Error('Failed to fetch hospitals');
   }
 };
 
-export const updateHospital = async (id: string, data: any, imageFile?: File) => {
-  const docRef = doc(db, 'hospitals', id);
-
-  let updatedData = { ...data };
-
-  if (imageFile) {
-    const imageRef = ref(storage, `hospitals/${Date.now()}_${imageFile.name}`);
-    await uploadBytes(imageRef, imageFile);
-    const photoURL = await getDownloadURL(imageRef);
-    updatedData.photo = photoURL;
+export const addHospital = async (hospitalData: Omit<Hospital, 'id'>): Promise<string> => {
+  try {
+    const docRef = await addDoc(collection(db, 'hospitals'), {
+      ...hospitalData,
+      createdAt: new Date().toISOString()
+    });
+    return docRef.id;
+  } catch (error: any) {
+    throw new Error("Failed to add hospital: " + error.message);
   }
-
-  await updateDoc(docRef, updatedData);
 };
 
-export const deleteHospital = async (id: string) => {
-  await deleteDoc(doc(db, 'hospitals', id));
+export const fetchHospitalById = async (id: string): Promise<Hospital> => {
+  try {
+    const docRef = doc(db, 'hospitals', id);
+    const hospitalSnap = await getDoc(docRef);
+    
+    if (!hospitalSnap.exists()) {
+      throw new Error('Hospital not found');
+    }
+    
+    return {
+      id: hospitalSnap.id,
+      ...hospitalSnap.data()
+    } as Hospital;
+  } catch (error) {
+    console.error(`Error fetching hospital with ID ${id}:`, error);
+    throw new Error('Failed to fetch hospital');
+  }
 };

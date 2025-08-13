@@ -85,7 +85,7 @@ export default function AppointmentForm({ params }: { params: { id?: string } })
         await addDoc(collection(db, "appointments"), payload);
       }
       
-      router.push("/appointments");
+      router.push("/auth/dashboard/appointments");
     } catch (error) {
       console.error("Error saving appointment:", error);
     } finally {

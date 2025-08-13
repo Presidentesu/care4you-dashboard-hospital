@@ -46,7 +46,7 @@ export default function HospitalLoginPage() {
         hospitalData: user.hospitalData
       }));
       
-      router.push("/auth/dashboard/hospitals");
+      router.push("/auth/dashboard/appointments");
     } catch (err: any) {
       if (err.message.includes("Access restricted")) {
         setError("This login is for hospital administrators only");

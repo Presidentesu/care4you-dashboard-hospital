@@ -6,11 +6,84 @@ import {
   collection, 
   doc, 
   setDoc,
-  addDoc 
+  addDoc,
+  updateDoc,
+  onSnapshot
 } from "firebase/firestore";
 import bcrypt from "bcryptjs";
 import db from "./firestoreConfig";
 import { v4 as uuid } from "uuid";
+import { onAuthStateChanged, User } from "firebase/auth";
+import { auth } from "./firebaseConfig";
+
+
+export const changePassword = async (
+  uid: string,
+  currentPassword: string,
+  newPassword: string
+) => {
+  try {
+    // 1. Verify current password
+    const userDoc = await getDoc(doc(db, "adminuser", uid));
+    if (!userDoc.exists()) {
+      throw new Error("User not found");
+    }
+
+    const userData = userDoc.data();
+    const isPasswordValid = await bcrypt.compare(currentPassword, userData.password);
+    if (!isPasswordValid) {
+      throw new Error("Current password is incorrect");
+    }
+
+    // 2. Hash the new password
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    // 3. Update password in Firestore
+    await updateDoc(doc(db, "adminuser", uid), {
+      password: hashedPassword,
+      updatedAt: new Date().toISOString()
+    });
+
+    return true;
+  } catch (error) {
+    console.error("Error changing password:", error);
+    throw error;
+  }
+};
+
+// Add this function to your exports
+export const subscribeToAuthChanges = (callback: (user: any | null) => void) => {
+  // Get the user ID from localStorage (where you presumably store it after login)
+  const storedUser = localStorage.getItem('adminUser');
+  let userId: string | null = null;
+  
+  try {
+    userId = storedUser ? JSON.parse(storedUser).uid : null;
+  } catch (e) {
+    console.error("Error parsing stored user", e);
+  }
+
+  if (!userId) {
+    callback(null);
+    return () => {}; // Return empty unsubscribe function
+  }
+
+  // Subscribe to the user document in Firestore
+  const userDocRef = doc(db, "adminuser", userId);
+  const unsubscribe = onSnapshot(userDocRef, (doc) => {
+    if (doc.exists()) {
+      const userData = doc.data();
+      callback({
+        uid: doc.id,
+        ...userData
+      });
+    } else {
+      callback(null);
+    }
+  });
+
+  return unsubscribe;
+};
 
 // Enhanced login with phone number that handles hospital role specifically
 export const loginWithPhone = async (phone: string, password: string, requiredRole?: string) => {
@@ -31,31 +104,19 @@ export const loginWithPhone = async (phone: string, password: string, requiredRo
     throw new Error("Invalid password");
   }
 
-  // Check role if required
-  if (requiredRole && userData.role !== requiredRole) {
-    throw new Error(`Access restricted to ${requiredRole} users only`);
+  // Check required fields exist
+  if (!userData.phone || !userData.role) {
+    throw new Error("Invalid user data");
   }
 
-  // For hospital admins, verify hospital exists
-  let hospitalDetails = null;
-  if (userData.role === "hospital") {
-    try {
-      hospitalDetails = await getHospitalByAdminId(userDoc.id);
-      if (!hospitalDetails) {
-        throw new Error("Associated hospital not found");
-      }
-    } catch (error) {
-      console.error("Error fetching hospital details:", error);
-    }
-  }
-
+  // Return complete user data
   return {
     uid: userDoc.id,
-    phone: userData.phone,
+    phone: userData.phone, // This ensures the same phone number is returned
     role: userData.role,
-    hospitalId: userData.hospitalId || hospitalDetails?.id || null,
-    hospitalName: userData.hospitalName || hospitalDetails?.name || null,
-    hospitalData: userData.role === "hospital" ? hospitalDetails : null
+    name: userData.name,
+    hospitalId: userData.hospitalId,
+    hospitalName: userData.hospitalName
   };
 };
 
@@ -79,7 +140,6 @@ export const createAdminUser = async (
   // If phone number doesn't exist, proceed with user creation
   const hashedPassword = await bcrypt.hash(password, 10);
   const uid = uuid();
-  
   const userData: any = {
     phone,
     password: hashedPassword,
@@ -98,19 +158,32 @@ export const createAdminUser = async (
 
 // Register a new hospital (combines user and hospital creation)
 export const registerHospital = async (
-  phone: string,
-  password: string,
-  hospitalName: string,
-  address: string,
-  description?: string
+  phone: string, 
+  password: string, 
+  hospitalName: string, 
+  address: string, 
+  location?: string, 
+  description?: string, 
+  images?: string[], 
+  services?: string, 
+  email?: string, 
+  website?: string, 
+  hours?: string
 ) => {
   // First create the hospital record
   const hospitalData = {
     name: hospitalName,
     address,
+    location: location || address,
     description: description || "",
+    photoBase64: images && images.length > 0 ? images[0] : null, // Store the first image URL
+    services: services ? services.split(',') : [],
+    email: email || null,
+    website: website || null,
+    hours: hours || "24/7",
     createdAt: new Date().toISOString(),
-    status: "active"
+    status: "active",
+    phone // Store the admin phone as hospital contact
   };
 
   const hospitalRef = await addDoc(collection(db, "hospitals"), hospitalData);
@@ -126,13 +199,13 @@ export const registerHospital = async (
   );
 
   // Update hospital with admin user ID
-  await setDoc(doc(db, "hospitals", hospitalId), {
+  await updateDoc(doc(db, "hospitals", hospitalId), {
     adminId: userId
-  }, { merge: true });
+  });
 
   return {
     userId,
-    hospitalId
+    hospitalId: hospitalRef.id
   };
 };
 
@@ -184,4 +257,4 @@ export const addHospital = async (hospitalData: any) => {
 // Specific hospital login function
 export const loginHospitalAdmin = async (phone: string, password: string) => {
   return loginWithPhone(phone, password, "hospital");
-};
+}

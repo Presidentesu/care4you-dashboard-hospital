@@ -25,7 +25,7 @@ export default function LoginPage() {
     try {
       const user = await loginWithPhone(phone, password);
       localStorage.setItem("adminUser", JSON.stringify(user));
-      router.push("/auth/dashboard");
+      router.push("/auth/dashboard/appointments");
     } catch (err: any) {
       setError(err.message || "An error occurred. Please try again.");
     } finally {
