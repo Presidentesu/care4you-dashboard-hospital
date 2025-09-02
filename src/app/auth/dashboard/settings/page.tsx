@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Settings, User, Lock, Image as ImageIcon } from 'lucide-react';
+import { User, Lock, Image as ImageIcon } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { db } from "@/config/firebaseConfig";
 import { doc, updateDoc, getDoc } from "firebase/firestore";

@@ -5,8 +5,15 @@ import { useEffect, useState } from "react";
 import { getDocs, collection, deleteDoc, doc } from "firebase/firestore";
 import db from "../config/firestoreConfig"; // Adjust this import if necessary
 
+interface User {
+  id: string;
+  phone: string;
+  role: string;
+  [key: string]: unknown; // For any additional fields that might exist
+}
+
 export default function UsersList() {
-  const [users, setUsers] = useState([]);
+  const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -20,11 +27,11 @@ export default function UsersList() {
         const usersData = querySnapshot.docs.map(doc => ({
           id: doc.id, // Firebase document ID
           ...doc.data(), // All fields from the Firestore document
-        }));
+        })) as User[];
 
         setUsers(usersData);
-      } catch (err: any) {
-        setError(err.message || "Failed to fetch users");
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Failed to fetch users");
       } finally {
         setLoading(false);
       }
@@ -41,8 +48,8 @@ export default function UsersList() {
         await deleteDoc(userDocRef); // Delete the user from Firestore
         setUsers(users.filter(user => user.id !== userId)); // Update the local state to remove the deleted user
         alert("User deleted successfully.");
-      } catch (err: any) {
-        setError(err.message || "Failed to delete the user.");
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Failed to delete the user.");
       } finally {
         setLoading(false);
       }
@@ -64,7 +71,7 @@ export default function UsersList() {
           </tr>
         </thead>
         <tbody>
-          {users.map(user => (
+          { users.map(user => (
             <tr key={user.id}>
               <td className="border-b px-4 py-2">{user.phone}</td>
               <td className="border-b px-4 py-2">{user.role}</td>

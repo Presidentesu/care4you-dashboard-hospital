@@ -13,15 +13,53 @@ import {
 import bcrypt from "bcryptjs";
 import db from "./firestoreConfig";
 import { v4 as uuid } from "uuid";
-import { onAuthStateChanged, User } from "firebase/auth";
-import { auth } from "./firebaseConfig";
 
+// Remove unused imports
+// import { onAuthStateChanged, User } from "firebase/auth";
+// import { auth } from "./firebaseConfig";
+
+interface UserData {
+  password: string;
+  phone?: string;
+  role?: string;
+  name?: string;
+  hospitalId?: string;
+  hospitalName?: string;
+  [key: string]: unknown;
+}
+
+interface HospitalData {
+  name: string;
+  address: string;
+  location?: string;
+  description?: string;
+  photoBase64?: string | null;
+  services?: string[];
+  email?: string | null;
+  website?: string | null;
+  hours?: string;
+  createdAt: string;
+  status: string;
+  phone: string;
+  adminId?: string;
+  [key: string]: unknown;
+}
+
+interface AuthUser {
+  uid: string;
+  phone: string;
+  role: string;
+  name?: string;
+  hospitalId?: string;
+  hospitalName?: string;
+  [key: string]: unknown;
+}
 
 export const changePassword = async (
   uid: string,
   currentPassword: string,
   newPassword: string
-) => {
+): Promise<boolean> => {
   try {
     // 1. Verify current password
     const userDoc = await getDoc(doc(db, "adminuser", uid));
@@ -29,7 +67,7 @@ export const changePassword = async (
       throw new Error("User not found");
     }
 
-    const userData = userDoc.data();
+    const userData = userDoc.data() as UserData;
     const isPasswordValid = await bcrypt.compare(currentPassword, userData.password);
     if (!isPasswordValid) {
       throw new Error("Current password is incorrect");
@@ -52,7 +90,7 @@ export const changePassword = async (
 };
 
 // Add this function to your exports
-export const subscribeToAuthChanges = (callback: (user: any | null) => void) => {
+export const subscribeToAuthChanges = (callback: (user: AuthUser | null) => void) => {
   // Get the user ID from localStorage (where you presumably store it after login)
   const storedUser = localStorage.getItem('adminUser');
   let userId: string | null = null;
@@ -72,9 +110,14 @@ export const subscribeToAuthChanges = (callback: (user: any | null) => void) => 
   const userDocRef = doc(db, "adminuser", userId);
   const unsubscribe = onSnapshot(userDocRef, (doc) => {
     if (doc.exists()) {
-      const userData = doc.data();
+      const userData = doc.data() as UserData;
       callback({
         uid: doc.id,
+        phone: userData.phone || '',
+        role: userData.role || '',
+        name: userData.name,
+        hospitalId: userData.hospitalId,
+        hospitalName: userData.hospitalName,
         ...userData
       });
     } else {
@@ -86,7 +129,7 @@ export const subscribeToAuthChanges = (callback: (user: any | null) => void) => 
 };
 
 // Enhanced login with phone number that handles hospital role specifically
-export const loginWithPhone = async (phone: string, password: string, requiredRole?: string) => {
+export const loginWithPhone = async (phone: string, password: string): Promise<AuthUser> => {
   const userRef = collection(db, "adminuser");
   const q = query(userRef, where("phone", "==", phone));
   const querySnapshot = await getDocs(q);
@@ -96,7 +139,7 @@ export const loginWithPhone = async (phone: string, password: string, requiredRo
   }
 
   const userDoc = querySnapshot.docs[0];
-  const userData = userDoc.data();
+  const userData = userDoc.data() as UserData;
 
   // Verify password
   const isPasswordValid = await bcrypt.compare(password, userData.password);
@@ -112,7 +155,7 @@ export const loginWithPhone = async (phone: string, password: string, requiredRo
   // Return complete user data
   return {
     uid: userDoc.id,
-    phone: userData.phone, // This ensures the same phone number is returned
+    phone: userData.phone,
     role: userData.role,
     name: userData.name,
     hospitalId: userData.hospitalId,
@@ -127,7 +170,7 @@ export const createAdminUser = async (
   role: string,
   hospitalId?: string,
   hospitalName?: string
-) => {
+): Promise<string> => {
   // Check if the phone number already exists
   const userRef = collection(db, "adminuser");
   const q = query(userRef, where("phone", "==", phone));
@@ -140,7 +183,7 @@ export const createAdminUser = async (
   // If phone number doesn't exist, proceed with user creation
   const hashedPassword = await bcrypt.hash(password, 10);
   const uid = uuid();
-  const userData: any = {
+  const userData: UserData = {
     phone,
     password: hashedPassword,
     role,
@@ -169,21 +212,21 @@ export const registerHospital = async (
   email?: string, 
   website?: string, 
   hours?: string
-) => {
+): Promise<{ userId: string; hospitalId: string }> => {
   // First create the hospital record
-  const hospitalData = {
+  const hospitalData: HospitalData = {
     name: hospitalName,
     address,
     location: location || address,
     description: description || "",
-    photoBase64: images && images.length > 0 ? images[0] : null, // Store the first image URL
+    photoBase64: images && images.length > 0 ? images[0] : null,
     services: services ? services.split(',') : [],
     email: email || null,
     website: website || null,
     hours: hours || "24/7",
     createdAt: new Date().toISOString(),
     status: "active",
-    phone // Store the admin phone as hospital contact
+    phone
   };
 
   const hospitalRef = await addDoc(collection(db, "hospitals"), hospitalData);
@@ -210,7 +253,7 @@ export const registerHospital = async (
 };
 
 // Get hospital by ID
-export const getHospitalById = async (hospitalId: string) => {
+export const getHospitalById = async (hospitalId: string): Promise<HospitalData & { id: string }> => {
   const docRef = doc(db, "hospitals", hospitalId);
   const docSnap = await getDoc(docRef);
 
@@ -220,12 +263,12 @@ export const getHospitalById = async (hospitalId: string) => {
 
   return {
     id: docSnap.id,
-    ...docSnap.data()
+    ...docSnap.data() as HospitalData
   };
 };
 
 // Get hospital by admin ID
-export const getHospitalByAdminId = async (adminId: string) => {
+export const getHospitalByAdminId = async (adminId: string): Promise<(HospitalData & { id: string }) | null> => {
   const q = query(
     collection(db, "hospitals"),
     where("adminId", "==", adminId)
@@ -236,25 +279,25 @@ export const getHospitalByAdminId = async (adminId: string) => {
     return null;
   }
   
-  const hospitalData = snapshot.docs[0].data();
+  const hospitalData = snapshot.docs[0].data() as HospitalData;
   return {
     id: snapshot.docs[0].id,
-    name: hospitalData.name || null, // Ensure 'name' is included
     ...hospitalData
   };
 };
 
 // Add a new hospital to the hospitals collection
-export const addHospital = async (hospitalData: any) => {
+export const addHospital = async (hospitalData: HospitalData): Promise<string> => {
   try {
     const docRef = await addDoc(collection(db, "hospitals"), hospitalData);
     return docRef.id;
-  } catch (error: any) {
-    throw new Error("Failed to add hospital: " + error.message);
+  } catch (error: unknown) {
+    const errorMessage = error instanceof Error ? error.message : "Unknown error occurred";
+    throw new Error("Failed to add hospital: " + errorMessage);
   }
 };
 
 // Specific hospital login function
-export const loginHospitalAdmin = async (phone: string, password: string) => {
-  return loginWithPhone(phone, password, "hospital");
-}
+export const loginHospitalAdmin = async (phone: string, password: string): Promise<AuthUser> => {
+  return loginWithPhone(phone, password);
+};

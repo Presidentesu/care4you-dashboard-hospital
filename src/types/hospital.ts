@@ -2,14 +2,15 @@ export interface Hospital {
   id: string;
   name: string;
   address: string;
-  description: string;
-  photoBase64?: string | null; // Changed from photo to photoBase64
+  phone: string;
+  email: string;
+  description?: string;
+  photoBase64?: string | null;
   services?: string[];
-  email?: string;
-  website?: string;
+  website?: string | null;
   hours?: string;
-  status?: string;
-  phone?: string;
+  status?: 'active' | 'inactive';
   createdAt?: string;
+  updatedAt?: string;
   adminId?: string;
 }

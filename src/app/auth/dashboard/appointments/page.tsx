@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { db } from "@/config/firebaseConfig";
 import { collection, getDocs, query, where, or, deleteDoc, doc, updateDoc } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { toast } from "react-hot-toast";
 
 // Configuration for capacity control
 const CAPACITY_CONFIG = {
-  maxPatientsPerHour: 10, // Maximum patients allowed per hour
+  maxPatientsPerHour: 10,
   operatingHours: 'open 24 Hours',
 };
 
@@ -31,6 +31,11 @@ type Appointment = {
   rejectionReason?: string;
 };
 
+// Type guard for Firestore document data
+function isAppointmentData(data: unknown): data is Omit<Appointment, 'id'> {
+  return typeof data === 'object' && data !== null;
+}
+
 export default function AppointmentsPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [filteredAppointments, setFilteredAppointments] = useState<Appointment[]>([]);
@@ -40,11 +45,53 @@ export default function AppointmentsPage() {
   const [loading, setLoading] = useState(true);
   const [capacityData, setCapacityData] = useState<{timeSlot: string; count: number}[]>([]);
 
+  const fetchAppointments = useCallback(async (hospitalNames: string[]) => {
+    try {
+      setLoading(true);
+      
+      if (hospitalNames.length === 0) {
+        setAppointments([]);
+        setFilteredAppointments([]);
+        setCapacityData([]);
+        return;
+      }
+
+      const q = query(
+        collection(db, "appointments"),
+        or(...hospitalNames.map(name => where("hospitalName", "==", name)))
+      );
+
+      const snapshot = await getDocs(q);
+      const data: Appointment[] = snapshot.docs.map((doc) => {
+        const docData = doc.data();
+        return { 
+          id: doc.id, 
+          ...docData,
+          status: isAppointmentData(docData) ? (docData.status || 'pending') : 'pending'
+        };
+      });
+      
+      data.sort((a, b) => {
+        const dateA = new Date(`${a.app_date}T${a.app_time || '00:00'}`);
+        const dateB = new Date(`${b.app_date}T${b.app_time || '00:00'}`);
+        return dateA.getTime() - dateB.getTime();
+      });
+      
+      setAppointments(data);
+      setFilteredAppointments(data);
+      calculateCapacity(data);
+    } catch (error) {
+      console.error("Error fetching appointments:", error);
+      toast.error("Failed to fetch appointments");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     const handleStorageChange = () => {
       const adminUser = JSON.parse(localStorage.getItem("adminUser") || "{}");
       if (adminUser.hospitalName && adminUser.hospitalName !== currentHospital) {
-        // Store the previous hospital name before updating
         if (currentHospital) {
           setPreviousHospitalNames(prev => [...prev, currentHospital]);
         }
@@ -53,22 +100,19 @@ export default function AppointmentsPage() {
       }
     };
 
-    // Initial load
     const adminUser = JSON.parse(localStorage.getItem("adminUser") || "{}");
     if (adminUser.hospitalName) {
       setCurrentHospital(adminUser.hospitalName);
       fetchAppointments([adminUser.hospitalName]);
     }
 
-    // Listen for changes to localStorage
     window.addEventListener('storage', handleStorageChange);
 
     return () => {
       window.removeEventListener('storage', handleStorageChange);
     };
-  }, [currentHospital, previousHospitalNames]);
+  }, [currentHospital, previousHospitalNames, fetchAppointments]);
 
-  // Apply filter when statusFilter or appointments change
   useEffect(() => {
     if (statusFilter === 'all') {
       setFilteredAppointments(appointments);
@@ -77,7 +121,6 @@ export default function AppointmentsPage() {
     }
   }, [statusFilter, appointments]);
 
-  // Calculate capacity for each time slot
   const calculateCapacity = (appointments: Appointment[]) => {
     const capacityMap: Record<string, number> = {};
     
@@ -96,59 +139,14 @@ export default function AppointmentsPage() {
     setCapacityData(capacityArray);
   };
 
-  const fetchAppointments = async (hospitalNames: string[]) => {
-    try {
-      setLoading(true);
-      
-      // If no hospital names provided, return empty array
-      if (hospitalNames.length === 0) {
-        setAppointments([]);
-        setFilteredAppointments([]);
-        setCapacityData([]);
-        return;
-      }
-
-      // Create query for all hospital names
-      const q = query(
-        collection(db, "appointments"),
-        or(...hospitalNames.map(name => where("hospitalName", "==", name)))
-      );
-
-      const snapshot = await getDocs(q);
-      const data: Appointment[] = snapshot.docs.map((doc) => ({ 
-        id: doc.id, 
-        ...(doc.data() as Omit<Appointment, 'id'>),
-        status: (doc.data() as any).status || 'pending'
-      }));
-      
-      // Sort appointments by date and time
-      data.sort((a, b) => {
-        const dateA = new Date(`${a.app_date}T${a.app_time || '00:00'}`);
-        const dateB = new Date(`${b.app_date}T${b.app_time || '00:00'}`);
-        return dateA.getTime() - dateB.getTime();
-      });
-      
-      setAppointments(data);
-      setFilteredAppointments(data);
-      calculateCapacity(data);
-    } catch (error) {
-      console.error("Error fetching appointments:", error);
-      toast.error("Failed to fetch appointments");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const checkCapacity = (date: string, time: string): { available: boolean; nextAvailable?: string } => {
     const timeSlot = `${date}T${time}:00`;
     const slotCount = capacityData.find(slot => slot.timeSlot === timeSlot)?.count || 0;
     
     if (slotCount >= CAPACITY_CONFIG.maxPatientsPerHour) {
-      // Find next available slot
       const currentDate = new Date(timeSlot);
       let nextDate = new Date(currentDate);
       
-      // Check next hours in the same day
       for (let i = 1; i <= 24; i++) {
         nextDate = addHours(currentDate, i);
         const nextTimeSlot = format(nextDate, "yyyy-MM-dd'T'HH:mm:ss");
@@ -162,7 +160,6 @@ export default function AppointmentsPage() {
         }
       }
       
-      // If no slots available today, suggest tomorrow
       const tomorrow = new Date(currentDate);
       tomorrow.setDate(tomorrow.getDate() + 1);
       
@@ -215,23 +212,6 @@ export default function AppointmentsPage() {
       } catch (error) {
         console.error("Error confirming appointment:", error);
         toast.error("Failed to confirm appointment");
-      }
-    }
-  };
-
-  const rejectAppointment = async (appointmentId: string) => {
-    const reason = prompt("Please enter the reason for rejection:");
-    if (reason) {
-      try {
-        await updateDoc(doc(db, "appointments", appointmentId), {
-          status: "rejected",
-          rejectionReason: reason
-        });
-        fetchAppointments([currentHospital, ...previousHospitalNames]);
-        toast.success("Appointment rejected successfully!");
-      } catch (error) {
-        console.error("Error rejecting appointment:", error);
-        toast.error("Failed to reject appointment");
       }
     }
   };

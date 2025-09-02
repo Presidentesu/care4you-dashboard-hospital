@@ -53,8 +53,9 @@ export default function HospitalSignUpPage() {
         name: hospitalName,
         address,
         description,
+        phone,
         adminId: userId,
-        createdAt: new Date(),
+        createdAt: new Date().toISOString(), // FIX: Convert to ISO string
         status: "active"
       });
       
@@ -67,8 +68,8 @@ export default function HospitalSignUpPage() {
       }));
       
       router.push("/auth/dashboard/hospitals");
-    } catch (err: any) {
-      setError(err.message || "An error occurred. Please try again.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "An error occurred. Please try again.");
     } finally {
       setLoading(false);
     }

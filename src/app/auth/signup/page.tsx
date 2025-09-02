@@ -27,8 +27,8 @@ export default function SignUpPage() {
       const userId = await createAdminUser(phone, password, role);
       localStorage.setItem("adminUser", JSON.stringify({ phone, role, userId }));
       router.push("/auth/login");
-    } catch (err: any) {
-      setError(err.message || "An error occurred. Please try again.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "An error occurred. Please try again.");
     } finally {
       setLoading(false);
     }

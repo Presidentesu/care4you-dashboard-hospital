@@ -1,13 +1,17 @@
 // components/HospitalForm.tsx
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation'; // ✅ App Router
-import { createHospital, updateHospital } from '../services/hospitalService';
+
+type HospitalData = {
+  name: string;
+  description: string;
+};
 
 type HospitalFormProps = {
-  initialData?: any; // For Edit
-  onSubmit: (data: any) => void;
+  initialData?: HospitalData; // For Edit
+  onSubmit: (data: HospitalData) => void;
 };
 
 const HospitalForm = ({ initialData, onSubmit }: HospitalFormProps) => {

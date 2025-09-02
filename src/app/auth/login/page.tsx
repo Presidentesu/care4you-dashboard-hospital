@@ -26,8 +26,8 @@ export default function LoginPage() {
       const user = await loginWithPhone(phone, password);
       localStorage.setItem("adminUser", JSON.stringify(user));
       router.push("/auth/dashboard/appointments");
-    } catch (err: any) {
-      setError(err.message || "An error occurred. Please try again.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "An error occurred. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -80,7 +80,7 @@ export default function LoginPage() {
 
         <div className="mt-6 text-center">
           <p className="text-sm text-gray-600">
-            Don't have an account?{" "}
+            Don&apos;t have an account?{" "}
             <span
               onClick={() => router.push("/auth/signup")}
               className="text-sky-600 font-medium cursor-pointer hover:underline"

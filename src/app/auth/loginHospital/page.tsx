@@ -42,18 +42,19 @@ export default function HospitalLoginPage() {
         phone: user.phone,
         role: user.role,
         hospitalId: user.hospitalId,
-        hospitalName: user.hospitalName,
-        hospitalData: user.hospitalData
+        hospitalName: user.hospitalName
       }));
       
       router.push("/auth/dashboard/appointments");
-    } catch (err: any) {
-      if (err.message.includes("Access restricted")) {
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : "Invalid phone number or password";
+      
+      if (errorMessage.includes("Access restricted")) {
         setError("This login is for hospital administrators only");
-      } else if (err.message.includes("Associated hospital")) {
+      } else if (errorMessage.includes("Associated hospital")) {
         setError("Hospital account not properly configured");
       } else {
-        setError(err.message || "Invalid phone number or password");
+        setError(errorMessage);
       }
     } finally {
       setLoading(false);

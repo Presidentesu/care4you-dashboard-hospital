@@ -7,8 +7,6 @@ import Link from 'next/link';
 import {
   Home,
   Users,
-  Calendar,
-  FileText,
   Settings,
   LogOut,
   Menu,
